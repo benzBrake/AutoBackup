@@ -59,13 +59,17 @@ jobs:
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           ZIP_PATH=$(ls pack/AutoBackup-"$TAG_VERSION"-*.zip | head -n 1)
-          gh release create "$GITHUB_REF_NAME" "$ZIP_PATH" \
-            --title "AutoBackup $TAG_VERSION" \
-            --notes-file release-notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP_PATH" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP_PATH" \
+              --title "AutoBackup $TAG_VERSION" \
+              --notes-file release-notes.md
+          fi
 
       - name: Publish changelog to ReleaseCenter
         env:
-          RELEASES_API_KEY: ${{ secrets.RELEASES_API_KEY }}
+          RELEASES_API_KEY: ${{ secrets.RELEASES_API_KEY || secrets.RELEASE_API_KEY }}
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           payload=$(jq -n --arg version "$TAG_VERSION" --rawfile body release-notes.md \
