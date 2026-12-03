@@ -42,7 +42,7 @@ jobs:
             BEGIN {
               escaped = ver
               gsub(/\./, "\\.", escaped)
-              pattern = "^## " escaped "([ \t].*)?$"
+              pattern = "^## \\[?" escaped "\\]?([ \\t].*)?$"
             }
             $0 ~ pattern { found = 1; next }
             found && /^## / { exit }
