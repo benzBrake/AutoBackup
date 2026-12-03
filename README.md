@@ -18,9 +18,9 @@ WebDAV 使用 HTTP Basic Auth，通过 `MKCOL` 自动创建远端目录，并通
 
 1. 修改 `CHANGELOG.md`，补好对应版本小节；同步修改 `Plugin.php` 头部 `@version`，两者必须一致。
 2. 提交后打标签并推送：`git tag v1.4.1 && git push origin v1.4.1`。
-3. GitHub Action（`.github/workflows/auto-release.yml`）自动执行：校验标签与 `@version` 一致 → 从 `CHANGELOG.md` 提取该版本日志 → `tools/pack-original.ps1` 打包 → 创建 GitHub Release 并附 zip → 调用 ReleaseCenter API 发布该版本日志。
+3. GitHub Action（`.github/workflows/release.yml`）自动执行：校验标签与 `@version` 一致 → 从 `CHANGELOG.md` 提取该版本日志 → `tools/pack-original.ps1` 打包 → 创建 GitHub Release 并附 zip → 调用 ReleaseCenter API 发布该版本日志。
 4. 发布完成后，插件设置页的“公告”与“更新日志”会在缓存过期后自动同步，无需改插件代码。
 
-仓库需预先配置 Secret `RELEASE_API_KEY`（ReleaseCenter 签发的 API 密钥，格式 `sk_`）。手动重跑：在 Actions 页对该 workflow 选择已存在的标签运行。同版本重复发布会走 ReleaseCenter 的合并式更新并重新发布。
+仓库需预先配置 Secret `RELEASES_API_KEY`（ReleaseCenter 签发的 API 密钥，格式 `sk_`）。手动重跑：在 Actions 页对该 workflow 选择已存在的标签运行。同版本重复发布会走 ReleaseCenter 的合并式更新并重新发布。
 
 如果对你有用，请 Star。
