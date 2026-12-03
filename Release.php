@@ -16,7 +16,8 @@ class AutoBackup_Release
     const CHANNEL = 'stable';
     const CACHE_TTL = 43200;
     const HISTORY_LIMIT = 100;
-    const HTTP_TIMEOUT = 3;
+    const HTTP_CONNECT_TIMEOUT = 5;
+    const HTTP_TIMEOUT = 15;
     const OPTION_NAME = 'AutoBackup_release_cache';
 
     /**
@@ -92,6 +93,46 @@ class AutoBackup_Release
     }
 
     /**
+     * 判断缓存中是否已经拿到版本数据。
+     *
+     * @param array|null $cache
+     * @return bool
+     */
+    public static function hasData($cache)
+    {
+        return self::latestRelease($cache) !== null
+            || (is_array($cache) && isset($cache['releases']) && count($cache['releases']) > 0);
+    }
+
+    /**
+     * 渲染设置页公告区 HTML：新版本横幅、已是最新提示或同步中提示三选一。
+     *
+     * @param array|null $cache
+     * @return string
+     */
+    public static function noticeHtml($cache)
+    {
+        $currentVersion = self::currentVersion();
+        $newVersion = self::findNewerVersion($cache, $currentVersion);
+        $currentVersionEscaped = htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8');
+        if ($newVersion !== null) {
+            $newVersionEscaped = htmlspecialchars($newVersion, ENT_QUOTES, 'UTF-8');
+            return '<div class="autobackup-update-banner" data-version="' . $newVersionEscaped . '">'
+                . '<p>发现新版本 v' . $newVersionEscaped . '（当前版本 v' . $currentVersionEscaped . '）</p>'
+                . '<div class="autobackup-update-actions">'
+                . '<button type="button" class="autobackup-small-button autobackup-update-view">查看更新日志</button>'
+                . '<a class="autobackup-small-button" href="https://github.com/benzBrake/AutoBackup/releases/tag/v' . $newVersionEscaped . '" target="_blank" rel="noopener noreferrer">前往下载</a>'
+                . '<button type="button" class="autobackup-small-button autobackup-update-ignore">忽略此版本</button>'
+                . '</div>'
+                . '</div>';
+        }
+        if (self::hasData($cache)) {
+            return '<p class="autobackup-promo">当前版本 v' . $currentVersionEscaped . ' 已是最新版本。</p>';
+        }
+        return '<p class="autobackup-promo autobackup-release-syncing"><span class="autobackup-spinner" aria-hidden="true"></span>版本信息同步中，正在获取最新公告…</p>';
+    }
+
+    /**
      * 三段式版本号逐段比较，段数补零对齐。
      *
      * @param string $left
@@ -124,7 +165,7 @@ class AutoBackup_Release
             ? $cache['releases']
             : [];
         if (count($releases) === 0) {
-            return '<p class="autobackup-release-empty">暂无更新日志，稍后重试即可同步。</p>';
+            return '<p class="autobackup-release-empty autobackup-release-syncing"><span class="autobackup-spinner" aria-hidden="true"></span>正在同步更新日志…</p>';
         }
 
         $html = '';
@@ -265,7 +306,7 @@ class AutoBackup_Release
         $handle = curl_init(self::API_BASE . $path);
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => self::HTTP_TIMEOUT,
+            CURLOPT_CONNECTTIMEOUT => self::HTTP_CONNECT_TIMEOUT,
             CURLOPT_TIMEOUT => self::HTTP_TIMEOUT + 2,
             CURLOPT_HTTPHEADER => ['Accept: application/json'],
             CURLOPT_FOLLOWLOCATION => true,

@@ -60,6 +60,10 @@ class AutoBackup_Action extends Typecho_Widget implements Widget_Interface_Do
 
         $this->validateToken();
 
+        if (Typecho_Request::getInstance()->get('mode') === 'release') {
+            $this->syncRelease();
+        }
+
         if (Typecho_Request::getInstance()->get('mode') === 'list') {
             $this->listWebdavFiles();
         }
@@ -103,6 +107,29 @@ class AutoBackup_Action extends Typecho_Widget implements Widget_Interface_Do
             $messages[] = $target . '：' . $result['message'];
         }
         $this->throwMsg(implode('；', $messages), $success ? 200 : 500);
+    }
+
+    /**
+     * 刷新版本缓存并返回同步结果，供设置页异步渲染公告与更新日志。
+     *
+     * @return void
+     */
+    private function syncRelease()
+    {
+        try {
+            require_once dirname(__FILE__) . '/Release.php';
+            $cache = AutoBackup_Release::refresh();
+            $hasData = AutoBackup_Release::hasData($cache);
+            $this->response->throwJson([
+                'status' => 200,
+                'hasData' => $hasData,
+                'noticeHtml' => $hasData ? AutoBackup_Release::noticeHtml($cache) : '',
+                'historyHtml' => $hasData ? AutoBackup_Release::renderHistory($cache) : '',
+            ]);
+        } catch (\Exception $exception) {
+            $this->throwMsg($exception->getMessage(), 500);
+        }
+        exit;
     }
 
     /**

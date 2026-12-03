@@ -535,6 +535,22 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
             }
             .autobackup-release-empty { color: var(--ab-muted); margin: 0; }
 
+            .autobackup-spinner {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                margin-right: 6px;
+                vertical-align: -2px;
+                border: 2px solid var(--ab-muted);
+                border-top-color: transparent;
+                border-radius: 50%;
+                animation: autobackup-spin 0.8s linear infinite;
+            }
+
+            @keyframes autobackup-spin {
+                to { transform: rotate(360deg); }
+            }
+
             @media (max-width: 48em) {
                 .autobackup-settings-shell,
                 .autobackup-form { padding: 16px; }
@@ -548,36 +564,15 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
 
             @media (prefers-reduced-motion: reduce) {
                 .autobackup-tabs button { transition: none; }
+                .autobackup-spinner { animation: none; }
             }
         </style>
         <div class="autobackup-settings-shell">
             <div class="autobackup-intro">
                 <section class="autobackup-notice" aria-labelledby="autobackup-notice-title">
                     <h2 id="autobackup-notice-title"><?php _e('公告'); ?></h2>
-<?php
-$releaseCache = AutoBackup_Release::refresh();
-$currentVersion = AutoBackup_Release::currentVersion();
-$newVersion = AutoBackup_Release::findNewerVersion($releaseCache, $currentVersion);
-$currentVersionEscaped = htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8');
-if ($newVersion !== null) {
-    $newVersionEscaped = htmlspecialchars($newVersion, ENT_QUOTES, 'UTF-8');
-?>
-                    <div class="autobackup-update-banner" data-version="<?php echo $newVersionEscaped; ?>">
-                        <p>发现新版本 v<?php echo $newVersionEscaped; ?>（当前版本 v<?php echo $currentVersionEscaped; ?>）</p>
-                        <div class="autobackup-update-actions">
-                            <button type="button" class="autobackup-small-button autobackup-update-view">查看更新日志</button>
-                            <a class="autobackup-small-button" href="https://github.com/benzBrake/AutoBackup/releases/tag/v<?php echo $newVersionEscaped; ?>" target="_blank" rel="noopener noreferrer">前往下载</a>
-                            <button type="button" class="autobackup-small-button autobackup-update-ignore">忽略此版本</button>
-                        </div>
-                    </div>
-<?php } else {
-    $hasReleaseData = AutoBackup_Release::latestRelease($releaseCache) !== null
-        || (is_array($releaseCache) && isset($releaseCache['releases']) && count($releaseCache['releases']) > 0);
-    if ($hasReleaseData) { ?>
-                    <p class="autobackup-promo">当前版本 v<?php echo $currentVersionEscaped; ?> 已是最新版本。</p>
-<?php } else { ?>
-                    <p class="autobackup-promo">版本信息同步中，稍后打开设置页即可看到最新公告。</p>
-<?php } } ?>
+<?php $releaseCache = AutoBackup_Release::refresh(); ?>
+                    <div class="autobackup-notice-body" id="autobackup-notice-body"><?php echo AutoBackup_Release::noticeHtml($releaseCache); ?></div>
                 </section>
                 <section class="autobackup-usage" aria-labelledby="autobackup-usage-title">
                     <h2 id="autobackup-usage-title"><?php _e('备份调用地址'); ?></h2>
@@ -775,22 +770,51 @@ if ($newVersion !== null) {
                 });
                 updateWebdavRequired();
 
-                var updateBanner = shell.querySelector('.autobackup-update-banner');
-                if (updateBanner) {
+                function bindUpdateBanner() {
+                    var updateBanner = shell.querySelector('.autobackup-update-banner');
+                    if (!updateBanner) return;
                     var bannerVersion = updateBanner.getAttribute('data-version');
                     var ignoredVersion = null;
                     try { ignoredVersion = window.localStorage.getItem('autobackup-ignored-version'); } catch (error) {}
                     if (ignoredVersion === bannerVersion) {
                         updateBanner.hidden = true;
-                    } else {
-                        var viewButton = updateBanner.querySelector('.autobackup-update-view');
-                        var ignoreButton = updateBanner.querySelector('.autobackup-update-ignore');
-                        if (viewButton) viewButton.addEventListener('click', function () { activateTab('releases', false); });
-                        if (ignoreButton) ignoreButton.addEventListener('click', function () {
-                            try { window.localStorage.setItem('autobackup-ignored-version', bannerVersion); } catch (error) {}
-                            updateBanner.hidden = true;
-                        });
+                        return;
                     }
+                    var viewButton = updateBanner.querySelector('.autobackup-update-view');
+                    var ignoreButton = updateBanner.querySelector('.autobackup-update-ignore');
+                    if (viewButton) viewButton.addEventListener('click', function () { activateTab('releases', false); });
+                    if (ignoreButton) ignoreButton.addEventListener('click', function () {
+                        try { window.localStorage.setItem('autobackup-ignored-version', bannerVersion); } catch (error) {}
+                        updateBanner.hidden = true;
+                    });
+                }
+                bindUpdateBanner();
+
+                var noticeBody = document.getElementById('autobackup-notice-body');
+                var noticeSyncing = noticeBody && noticeBody.querySelector('.autobackup-release-syncing');
+                var historySyncing = history && history.querySelector('.autobackup-release-syncing');
+                if (noticeSyncing || historySyncing) {
+                    var syncUrl = <?php echo json_encode(Typecho_Common::url('action/backup?mode=release&token=' . $token, Helper::options()->index)); ?>;
+                    var spinnerHtml = '<span class="autobackup-spinner" aria-hidden="true"></span>';
+                    var runSync = function () {
+                        if (noticeBody) noticeBody.innerHTML = '<p class="autobackup-promo autobackup-release-syncing">' + spinnerHtml + '版本信息同步中，正在获取最新公告…</p>';
+                        if (history) history.innerHTML = '<p class="autobackup-release-empty autobackup-release-syncing">' + spinnerHtml + '正在同步更新日志…</p>';
+                        fetch(syncUrl, { credentials: 'same-origin' })
+                            .then(function (response) { return response.json().then(function (json) { return { ok: response.ok, json: json }; }); })
+                            .then(function (result) {
+                                if (!result.ok || !result.json || result.json.status !== 200 || !result.json.hasData) throw new Error('release-sync-empty');
+                                if (noticeBody && result.json.noticeHtml) noticeBody.innerHTML = result.json.noticeHtml;
+                                if (history && result.json.historyHtml) history.innerHTML = result.json.historyHtml;
+                                bindUpdateBanner();
+                            })
+                            .catch(function () {
+                                if (noticeBody) noticeBody.innerHTML = '<p class="autobackup-promo">版本信息同步中，稍后打开设置页即可看到最新公告。</p>';
+                                if (history) history.innerHTML = '<p class="autobackup-release-empty">更新日志暂时同步失败，<button type="button" class="autobackup-small-button autobackup-release-retry">重试</button></p>';
+                                var retryButton = history && history.querySelector('.autobackup-release-retry');
+                                if (retryButton) retryButton.addEventListener('click', runSync);
+                            });
+                    };
+                    runSync();
                 }
 
                 var activeTab = 'email';
