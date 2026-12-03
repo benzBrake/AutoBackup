@@ -1,8 +1,11 @@
 .idea\*
 .idea
+.github\*
+.github
 .git\*
 .git
 .gitignore
+CHANGELOG.md
 LICENSE
 package.json
 package-lock.json

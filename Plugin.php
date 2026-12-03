@@ -77,6 +77,7 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
      */
     public static function config(Typecho_Widget_Helper_Form $form)
     {
+        require_once dirname(__FILE__) . '/Release.php';
         self::renderSettingsShell();
 
         $tables = new Typecho_Widget_Helper_Form_Element_Checkbox(
@@ -333,7 +334,7 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
             .autobackup-tabs {
                 display: grid;
                 gap: 10px;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(3, minmax(0, 1fr));
                 list-style: none;
                 margin: 4px 0 20px;
                 padding: 0;
@@ -474,6 +475,66 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
                 background: #0b426d;
             }
 
+            .autobackup-update-banner {
+                border-left: 3px solid var(--ab-accent);
+                margin: 10px 0 0;
+                padding: 6px 0 6px 12px;
+            }
+
+            .autobackup-update-banner p { color: var(--ab-text); margin: 0; }
+
+            .autobackup-update-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-top: 10px;
+            }
+
+            .autobackup-notice a.autobackup-small-button {
+                display: inline-block;
+                line-height: 30px;
+                text-decoration: none;
+            }
+
+            .autobackup-release-history {
+                background: var(--ab-surface);
+                border: 1px solid var(--ab-border);
+                border-radius: 4px;
+                margin: 0 0 18px;
+                padding: 15px;
+            }
+
+            .autobackup-release-history .autobackup-release-item {
+                border-bottom: 1px solid var(--ab-border);
+                margin-bottom: 14px;
+                padding-bottom: 14px;
+            }
+
+            .autobackup-release-history .autobackup-release-item:last-child {
+                border-bottom: 0;
+                margin-bottom: 0;
+                padding-bottom: 0;
+            }
+
+            .autobackup-release-history h3 { color: var(--ab-text); font-size: 14px; margin: 0 0 8px; }
+            .autobackup-release-version { color: var(--ab-accent-dark); }
+            .autobackup-release-date { color: var(--ab-muted); font-weight: 400; margin-left: 6px; }
+            .autobackup-release-history ul { margin: 6px 0 10px; padding-left: 20px; }
+            .autobackup-release-history li, .autobackup-release-history p { color: var(--ab-text); line-height: 1.7; }
+            .autobackup-release-history p { margin: 6px 0 10px; }
+            .autobackup-release-history code {
+                background: #f2f5f7;
+                border: 1px solid var(--ab-border);
+                border-radius: 2px;
+                padding: 1px 5px;
+            }
+            .autobackup-release-history h4, .autobackup-release-history h5, .autobackup-release-history h6 {
+                color: var(--ab-text);
+                font-size: 13px;
+                margin: 10px 0 6px;
+            }
+            .autobackup-release-empty { color: var(--ab-muted); margin: 0; }
+
             @media (max-width: 48em) {
                 .autobackup-settings-shell,
                 .autobackup-form { padding: 16px; }
@@ -493,7 +554,30 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
             <div class="autobackup-intro">
                 <section class="autobackup-notice" aria-labelledby="autobackup-notice-title">
                     <h2 id="autobackup-notice-title"><?php _e('公告'); ?></h2>
-                    <p class="autobackup-promo"><?php _e('正在加载最新公告...'); ?></p>
+<?php
+$releaseCache = AutoBackup_Release::refresh();
+$currentVersion = AutoBackup_Release::currentVersion();
+$newVersion = AutoBackup_Release::findNewerVersion($releaseCache, $currentVersion);
+$currentVersionEscaped = htmlspecialchars($currentVersion, ENT_QUOTES, 'UTF-8');
+if ($newVersion !== null) {
+    $newVersionEscaped = htmlspecialchars($newVersion, ENT_QUOTES, 'UTF-8');
+?>
+                    <div class="autobackup-update-banner" data-version="<?php echo $newVersionEscaped; ?>">
+                        <p>发现新版本 v<?php echo $newVersionEscaped; ?>（当前版本 v<?php echo $currentVersionEscaped; ?>）</p>
+                        <div class="autobackup-update-actions">
+                            <button type="button" class="autobackup-small-button autobackup-update-view">查看更新日志</button>
+                            <a class="autobackup-small-button" href="https://github.com/benzBrake/AutoBackup/releases/tag/v<?php echo $newVersionEscaped; ?>" target="_blank" rel="noopener noreferrer">前往下载</a>
+                            <button type="button" class="autobackup-small-button autobackup-update-ignore">忽略此版本</button>
+                        </div>
+                    </div>
+<?php } else {
+    $hasReleaseData = AutoBackup_Release::latestRelease($releaseCache) !== null
+        || (is_array($releaseCache) && isset($releaseCache['releases']) && count($releaseCache['releases']) > 0);
+    if ($hasReleaseData) { ?>
+                    <p class="autobackup-promo">当前版本 v<?php echo $currentVersionEscaped; ?> 已是最新版本。</p>
+<?php } else { ?>
+                    <p class="autobackup-promo">版本信息同步中，稍后打开设置页即可看到最新公告。</p>
+<?php } } ?>
                 </section>
                 <section class="autobackup-usage" aria-labelledby="autobackup-usage-title">
                     <h2 id="autobackup-usage-title"><?php _e('备份调用地址'); ?></h2>
@@ -514,6 +598,7 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
             <div class="autobackup-tabs" role="tablist" aria-label="<?php _e('备份目标设置'); ?>">
                 <button type="button" id="autobackup-tab-email" role="tab" aria-selected="true" aria-controls="autobackup-panel-email" data-tab="email"><?php _e('发送邮件'); ?></button>
                 <button type="button" id="autobackup-tab-webdav" role="tab" aria-selected="false" aria-controls="autobackup-panel-webdav" data-tab="webdav" tabindex="-1"><?php _e('WebDAV'); ?></button>
+                <button type="button" id="autobackup-tab-releases" role="tab" aria-selected="false" aria-controls="autobackup-panel-releases" data-tab="releases" tabindex="-1"><?php _e('更新日志'); ?></button>
             </div>
             <div class="autobackup-webdav-browser" id="autobackup-webdav-browser">
                 <div class="autobackup-webdav-browser-header">
@@ -528,21 +613,10 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
                     </table>
                 </div>
             </div>
+            <div class="autobackup-release-history" id="autobackup-release-history">
+                <?php echo AutoBackup_Release::renderHistory($releaseCache); ?>
+            </div>
         </div>
-        <script type="text/javascript">
-            (function () {
-                var promo = document.querySelector('.autobackup-promo');
-                if (!promo || !window.fetch) return;
-                fetch('https://api.vvhan.com/api/qqsc?key=d1d0607336b55286a021d3ce5e0ac19e')
-                    .then(function (response) { return response.json(); })
-                    .then(function (json) {
-                        if (json && json.content) promo.innerHTML = json.content;
-                    })
-                    .catch(function () {
-                        promo.textContent = 'AutoBackup 已支持邮件与 WebDAV 双目标备份。';
-                    });
-            }());
-        </script>
         <script type="text/javascript">
             document.addEventListener('DOMContentLoaded', function () {
                 var shell = document.querySelector('.autobackup-settings-shell');
@@ -594,7 +668,7 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
                     form.insertBefore(tabList, lastCommonField.nextSibling);
                 }
                 var panels = {};
-                ['email', 'webdav'].forEach(function (name) {
+                ['email', 'webdav', 'releases'].forEach(function (name) {
                     var panel = document.createElement('section');
                     panel.id = 'autobackup-panel-' + name;
                     panel.className = 'autobackup-tab-panel';
@@ -610,6 +684,8 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
 
                 var browser = document.getElementById('autobackup-webdav-browser');
                 if (browser) panels.webdav.insertBefore(browser, panels.webdav.firstChild);
+                var history = document.getElementById('autobackup-release-history');
+                if (history) panels.releases.appendChild(history);
                 var listButton = document.getElementById('autobackup-webdav-list');
                 var listStatus = document.getElementById('autobackup-webdav-list-status');
                 var listTable = document.getElementById('autobackup-webdav-list-table');
@@ -699,13 +775,31 @@ class AutoBackup_Plugin implements Typecho_Plugin_Interface
                 });
                 updateWebdavRequired();
 
+                var updateBanner = shell.querySelector('.autobackup-update-banner');
+                if (updateBanner) {
+                    var bannerVersion = updateBanner.getAttribute('data-version');
+                    var ignoredVersion = null;
+                    try { ignoredVersion = window.localStorage.getItem('autobackup-ignored-version'); } catch (error) {}
+                    if (ignoredVersion === bannerVersion) {
+                        updateBanner.hidden = true;
+                    } else {
+                        var viewButton = updateBanner.querySelector('.autobackup-update-view');
+                        var ignoreButton = updateBanner.querySelector('.autobackup-update-ignore');
+                        if (viewButton) viewButton.addEventListener('click', function () { activateTab('releases', false); });
+                        if (ignoreButton) ignoreButton.addEventListener('click', function () {
+                            try { window.localStorage.setItem('autobackup-ignored-version', bannerVersion); } catch (error) {}
+                            updateBanner.hidden = true;
+                        });
+                    }
+                }
+
                 var activeTab = 'email';
                 if (panels.webdav.querySelector('.message.error')) {
                     activeTab = 'webdav';
                 } else {
                     try {
                         var savedTab = window.sessionStorage.getItem('autobackup-active-tab');
-                        if (savedTab === 'email' || savedTab === 'webdav') activeTab = savedTab;
+                        if (savedTab === 'email' || savedTab === 'webdav' || savedTab === 'releases') activeTab = savedTab;
                     } catch (error) {}
                 }
                 activateTab(activeTab, false);

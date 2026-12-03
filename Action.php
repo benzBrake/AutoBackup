@@ -90,6 +90,12 @@ class AutoBackup_Action extends Typecho_Widget implements Widget_Interface_Do
 
         $this->cleanupBackupFile($filePath);
 
+        try {
+            require_once dirname(__FILE__) . '/Release.php';
+            AutoBackup_Release::refresh();
+        } catch (\Exception $exception) {
+        }
+
         $success = true;
         $messages = [];
         foreach ($results as $target => $result) {
